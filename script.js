@@ -392,9 +392,9 @@ function initSectionUrls(reducedMotion) {
   }, { passive: true });
 }
 
-/* Homepage paging: wheel, keys and swipes move one section at a time.
-   Sections taller than the screen (About on phones) scroll within their own
-   edges first, so a hard swipe can't carry past them. */
+/* Homepage paging: wheel and keys move one section at a time. Touch scrolls
+   natively, then settles on the nearest section once scrolling stops.
+   Sections taller than the screen (About on phones) scroll freely between their own edges. */
 function initSectionSnap(reducedMotion) {
   if (!document.querySelector('.site-content-mask')) return;
 
@@ -407,12 +407,10 @@ function initSectionSnap(reducedMotion) {
   const GLIDE_MIN = 480;      // ms
   const GLIDE_MAX = 720;      // ms
   const PAUSE = 150;          // ms after arriving before the next step
-  const SWIPE_MIN = 40;       // px
   const FIT_TOLERANCE = 1.15; // sections up to 15% taller than the screen still count as fitting
   const SETTLE_DELAY = 160;   // ms of stillness before tidying a native scroll
   const MIN_MOVE = 10;        // px
   const MIN_DISTANCE = 4;     // px
-  const FLING = 300;          // ms of finger velocity carried on after a swipe inside a tall section
 
   let animating = false;
   let pauseUntil = 0;
@@ -476,12 +474,10 @@ function initSectionSnap(reducedMotion) {
   };
 
   const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
   let glideId = 0;
-  let glideCancelable = false;
 
-  const glideTo = (target, { duration, ease = easeInOutCubic, pause = PAUSE, cancelable = false } = {}) => {
+  const glideTo = (target, { duration, ease = easeInOutCubic, pause = PAUSE } = {}) => {
     const from = window.scrollY;
     const distance = target - from;
     settledAt = target;
@@ -496,7 +492,6 @@ function initSectionSnap(reducedMotion) {
     const time = duration ?? Math.min(GLIDE_MAX, Math.max(GLIDE_MIN, 360 + Math.abs(distance) * 0.2));
     const startTime = performance.now();
     const id = ++glideId;
-    glideCancelable = cancelable;
     animating = true;
 
     const frame = (now) => {
@@ -598,105 +593,26 @@ function initSectionSnap(reducedMotion) {
     if (handleIntent(dir, distance)) event.preventDefault();
   });
 
-  // Swipes inside a tall section move the page with the finger (clamped to the
-  // section's edges, with a short fling on release); anywhere else a swipe steps a page.
-  let touchStartX = 0;
-  let touchStartY = 0;
-  let touchMode = null; // null (undecided) | 'drag' | 'page' | 'ignore'
-  let touchDir = 0;
+  // After native scrolling (scrollbar drag, Home/End, in-page links) leaves the
+  // page between stops, carry on in the direction travelled, or to the nearest
+  // stop after a link jump or a touch scroll.
+  let settleTimer = null;
+  let mouseDown = false;
   let fingerDown = false;
-  let stepped = false; // this swipe has already moved a page
-  let drag = null; // { bounds, startY, startScroll }
+  let touchScrolled = false;
 
-  // Swipe steps start fast and ease into place, so the page responds straight away.
-  const swipeStep = () => {
-    if (stepped || isLocked()) return;
-    stepped = true;
-    step(touchDir, { ease: easeOutCubic });
-  };
-  let lastTouchY = 0;
-  let lastTouchTime = 0;
-  let velocity = 0; // px per ms, in the finger's direction
-
-  window.addEventListener('touchstart', (event) => {
+  window.addEventListener('touchstart', () => {
     fingerDown = true;
-    stepped = false;
-    if (animating && glideCancelable) cancelGlide(); // catch a fling in progress
-    if (event.touches.length !== 1 || navOpen()) { touchMode = 'ignore'; return; }
-    touchStartX = event.touches[0].clientX;
-    touchStartY = event.touches[0].clientY;
-    touchMode = null;
+    touchScrolled = true;
+    clearTimeout(settleTimer);
+    if (animating) cancelGlide(); // the finger takes over from a glide in progress
   }, { passive: true });
-
-  window.addEventListener('touchmove', (event) => {
-    if (touchMode === 'ignore') return;
-    const x = event.touches[0].clientX;
-    const y = event.touches[0].clientY;
-    const now = performance.now();
-
-    // Move as soon as the swipe is clearly a page change, without waiting for release.
-    if (touchMode === 'page') {
-      event.preventDefault();
-      if (Math.abs(y - touchStartY) >= SWIPE_MIN) swipeStep();
-      return;
-    }
-
-    if (touchMode === 'drag') {
-      event.preventDefault();
-      velocity = (y - lastTouchY) / Math.max(1, now - lastTouchTime);
-      lastTouchY = y;
-      lastTouchTime = now;
-      const top = drag.startScroll - (y - drag.startY);
-      window.scrollTo({ top: Math.max(drag.bounds.start, Math.min(drag.bounds.end, top)), behavior: 'instant' });
-      return;
-    }
-
-    const dx = x - touchStartX;
-    const dy = y - touchStartY;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
-
-    if (Math.abs(dx) > Math.abs(dy)) { touchMode = 'ignore'; return; } // carousel swipe
-    touchDir = dy < 0 ? 1 : -1; // finger up = scroll down
-    event.preventDefault();
-
-    if (!isLocked() && roomInTallSection(touchDir) > 1) {
-      touchMode = 'drag';
-      drag = { bounds: tallSectionHere(), startY: y, startScroll: window.scrollY };
-      lastTouchY = y;
-      lastTouchTime = now;
-      velocity = 0;
-    } else {
-      touchMode = 'page';
-    }
-  }, { passive: false });
-
   const endTouch = (event) => {
     fingerDown = event.touches.length > 0;
-    if (touchMode === 'page') {
-      // A quick flick can end before a touchmove passes the threshold.
-      const dy = event.changedTouches[0].clientY - touchStartY;
-      if (Math.abs(dy) >= SWIPE_MIN) swipeStep();
-    } else if (touchMode === 'drag') {
-      const stillFor = performance.now() - lastTouchTime;
-      const fling = stillFor > 100 ? 0 : -velocity * FLING;
-      const target = Math.max(drag.bounds.start, Math.min(drag.bounds.end, window.scrollY + fling));
-      if (!reducedMotion && Math.abs(target - window.scrollY) > 20) {
-        glideTo(target, { duration: 600, ease: easeOutCubic, pause: 0, cancelable: true });
-      } else {
-        settledAt = window.scrollY;
-      }
-      drag = null;
-    }
-    touchMode = null;
+    if (!fingerDown) scheduleSettle();
   };
   window.addEventListener('touchend', endTouch, { passive: true });
   window.addEventListener('touchcancel', endTouch, { passive: true });
-
-  // After native scrolling (scrollbar drag, Home/End, in-page links) leaves the
-  // page between stops, carry on in the direction travelled, or to the nearest
-  // stop after a link jump.
-  let settleTimer = null;
-  let mouseDown = false;
 
   document.addEventListener('click', (event) => {
     if (event.target.closest('a[href^="#"]')) jumpedByLink = true;
@@ -712,13 +628,14 @@ function initSectionSnap(reducedMotion) {
     const points = pointsOf(stops);
     const moved = y - settledAt;
     let target = null;
-    if (Math.abs(moved) >= MIN_MOVE && !jumpedByLink) {
+    if (Math.abs(moved) >= MIN_MOVE && !jumpedByLink && !touchScrolled) {
       const ahead = points.filter((p) => (moved > 0 ? p >= y - 1 : p <= y + 1));
       if (ahead.length) target = nearest(ahead, y);
     }
     if (target === null) target = nearest(points, y);
 
     jumpedByLink = false;
+    touchScrolled = false;
     glideTo(target);
   };
 
