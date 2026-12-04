@@ -392,8 +392,9 @@ function initSectionUrls(reducedMotion) {
   }, { passive: true });
 }
 
-/* Homepage paging: wheel and keys move one section at a time. Touch scrolls
-   natively, then settles on the nearest section once scrolling stops.
+/* Homepage paging. On wide screens the wheel and keys move one section at a time.
+   On phone-width screens the page scrolls freely with no settling. On wider screens,
+   touch scrolls freely, then settles on the nearest section once scrolling stops.
    Sections taller than the screen (About on phones) scroll freely between their own edges. */
 function initSectionSnap(reducedMotion) {
   if (!document.querySelector('.site-content-mask')) return;
@@ -409,6 +410,8 @@ function initSectionSnap(reducedMotion) {
   const PAUSE = 150;          // ms after arriving before the next step
   const FIT_TOLERANCE = 1.15; // sections up to 15% taller than the screen still count as fitting
   const SETTLE_DELAY = 160;   // ms of stillness before tidying a native scroll
+  const FREE_SETTLE_DELAY = 300; // ms of stillness before settling a free scroll
+  const phoneLayout = window.matchMedia('(max-width: 860px)');
   const MIN_MOVE = 10;        // px
   const MIN_DISTANCE = 4;     // px
 
@@ -542,6 +545,10 @@ function initSectionSnap(reducedMotion) {
 
   window.addEventListener('wheel', (event) => {
     if (event.defaultPrevented || event.ctrlKey || navOpen()) return; // carousel, pinch-zoom, menu
+    if (phoneLayout.matches) { // scroll freely
+      if (animating) cancelGlide();
+      return;
+    }
     if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
 
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
@@ -580,7 +587,7 @@ function initSectionSnap(reducedMotion) {
   }, { passive: false });
 
   window.addEventListener('keydown', (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || navOpen()) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || navOpen() || phoneLayout.matches) return;
     const el = event.target;
     if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
 
@@ -620,6 +627,7 @@ function initSectionSnap(reducedMotion) {
 
   const settle = () => {
     if (animating || mouseDown || fingerDown || navOpen()) return;
+    if (phoneLayout.matches) { settledAt = window.scrollY; touchScrolled = false; jumpedByLink = false; return; } // free scrolling
 
     const y = window.scrollY;
     const stops = getStops();
@@ -641,7 +649,7 @@ function initSectionSnap(reducedMotion) {
 
   function scheduleSettle() {
     clearTimeout(settleTimer);
-    settleTimer = setTimeout(settle, SETTLE_DELAY);
+    settleTimer = setTimeout(settle, touchScrolled ? FREE_SETTLE_DELAY : SETTLE_DELAY);
   }
 
   window.addEventListener('scroll', () => { if (!animating) scheduleSettle(); }, { passive: true });
