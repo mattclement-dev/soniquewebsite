@@ -11,7 +11,6 @@
 
   --font-display: "Bricolage Grotesque", "Arial Black", sans-serif;
   --font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "IBM Plex Mono", "Courier New", monospace;
 
   --max-width: 1160px;
   --gutter: clamp(1.5rem, 5vw, 4rem);
@@ -204,10 +203,8 @@ section h2 {
   border-radius: 2px;
   transition: width 0.25s var(--ease);
 }
-.nav-link:hover,
-.nav-link[aria-current="page"] { color: var(--ink); }
-.nav-link:hover::after,
-.nav-link[aria-current="page"]::after { width: 100%; }
+.nav-link:hover { color: var(--ink); }
+.nav-link:hover::after { width: 100%; }
 
 .menu-toggle {
   position: fixed;
@@ -424,7 +421,6 @@ body.hero-scroll-enabled .hero-scroll-title {
   transition: transform 0.25s var(--ease);
 }
 .video-thumbnail-link:hover::after { transform: translate(-35%, -50%) scale(1.2); }
-.video-thumbnail-link img,
 .video-loop {
   display: block;
   width: 100%;
@@ -433,7 +429,6 @@ body.hero-scroll-enabled .hero-scroll-title {
   pointer-events: none; /* taps and drags go to the link and carousel */
   transition: transform 0.35s var(--ease);
 }
-.video-thumbnail-link:hover img,
 .video-thumbnail-link:hover .video-loop { transform: scale(1.03); }
 
 @media (hover: hover) and (pointer: fine) {
@@ -684,7 +679,7 @@ body.hero-scroll-enabled .hero-scroll-title {
   color: var(--ink);
   font-family: var(--font-display);
   font-size: 0.95em;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   transition: transform 0.25s var(--ease), border-color 0.25s var(--ease), color 0.25s var(--ease), background 0.25s var(--ease);
